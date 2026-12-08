@@ -420,7 +420,7 @@ async function handleBudgetCreation(userId: string, data: any) {
 
   if (saveResult.success) {
     return {
-      response: `✅ **Budget Created!**\n📊 ${data.name}: ₹${
+      response: `✅ **Budget Created!**\n📊 ${saveResult.budget?.name || data.name || "Budget"}: ₹${
         data.amount
       }\n📂 Category: ${data.category || "general"}\n📅 Period: ${
         data.periodType || "monthly"

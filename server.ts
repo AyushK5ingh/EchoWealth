@@ -21,6 +21,7 @@ import chatHistoryRoutes from "./src/routes/chatHistory";
 
 // Import database and middleware
 import { testConnection, closePool } from "./src/config/database";
+import { ensureSchema } from "./src/config/schema";
 
 // Load environment variables
 dotenv.config();
@@ -233,6 +234,20 @@ app.get("/api/status", async (req, res) => {
       },
       error: error instanceof Error ? error.message : "Unknown error",
       timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+// Make sure the database tables exist before handling API requests
+app.use("/api/v1", async (req, res, next) => {
+  try {
+    await ensureSchema();
+    next();
+  } catch (error) {
+    console.error("❌ Database schema setup failed:", error);
+    res.status(503).json({
+      success: false,
+      message: "Database is not ready, please try again shortly",
     });
   }
 });

@@ -1,20 +1,24 @@
 // JWT token management and session handling
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { query } from "../config/database";
 import { User, DeviceInfo } from "../../types";
 
+// If JWT secrets are not configured, derive them from DATABASE_URL, which is
+// already a server-only secret. Setting JWT_SECRET / JWT_REFRESH_SECRET is
+// still recommended (rotating them then won't depend on the DB password).
+const deriveSecret = (purpose: string): string => {
+  const base = process.env.DATABASE_URL;
+  if (!base) throw new Error(`No JWT secret configured for ${purpose}`);
+  return crypto.createHmac("sha256", base).update(`echowealth:${purpose}`).digest("hex");
+};
+
 // Accept both names (JWT_SECRET is used by the code, JWT_ACCESS_SECRET by .env.example)
-const getAccessSecret = (): string => {
-  const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
-  if (!secret) throw new Error("JWT_SECRET environment variable is not set");
-  return secret;
-};
-const getRefreshSecret = (): string => {
-  const secret = process.env.JWT_REFRESH_SECRET;
-  if (!secret)
-    throw new Error("JWT_REFRESH_SECRET environment variable is not set");
-  return secret;
-};
+const getAccessSecret = (): string =>
+  process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET || deriveSecret("jwt-access");
+
+const getRefreshSecret = (): string =>
+  process.env.JWT_REFRESH_SECRET || deriveSecret("jwt-refresh");
 
 interface TokenPayload {
   userId: string;

@@ -31,6 +31,32 @@ function getGithubAI(): OpenAI {
   return githubAIClient;
 }
 
+let geminiClient: OpenAI | null = null;
+
+// Gemini via its OpenAI-compatible endpoint (used as a last fallback)
+function getGemini(): OpenAI {
+  const apiKey = process.env.GEMINI_API_KEY || "";
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY environment variable is not set");
+  }
+  if (!geminiClient) {
+    geminiClient = new OpenAI({
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      apiKey,
+    });
+  }
+  return geminiClient;
+}
+
+// Which AI providers have a key configured (no secret values exposed)
+export function getAIProviderStatus() {
+  return {
+    githubModels: !!(process.env.GITHUB_TOKEN || process.env.GITHUB_MODELS_API_KEY),
+    groq: !!process.env.GROQ_API_KEY,
+    gemini: !!process.env.GEMINI_API_KEY,
+  };
+}
+
 function getGroq(): Groq {
   const apiKey = process.env.GROQ_API_KEY || "";
   if (!apiKey) {
@@ -76,64 +102,71 @@ function getOptimalModel(task: string) {
   return selectedModel;
 }
 
-// Smart AI caller with fallback (from index.ts)
+// Smart AI caller with fallback chain:
+// preferred model (GitHub Models) -> Groq -> Gemini.
+// Providers without an API key are skipped.
 async function callAIWithBestModel(
   task: string,
   messages: any[],
   tools?: any[]
 ) {
-  const config = getOptimalModel(task);
-  const startTime = Date.now();
+  const primary = getOptimalModel(task);
+  const candidates: { name: string; model: string; getClient: () => any }[] = [
+    { name: primary.type, model: primary.model, getClient: () => primary.client },
+    {
+      name: "groq",
+      model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
+      getClient: getGroq,
+    },
+    {
+      name: "gemini",
+      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      getClient: getGemini,
+    },
+  ];
 
-  try {
-    console.log(`🚀 Making request to ${config.model}...`);
-
-    let response;
-    if (config.type === "github") {
-      response = await config.client.chat.completions.create({
-        model: config.model,
-        messages,
-        tools,
-        tool_choice: tools ? "auto" : undefined,
-      });
-    } else {
-      // Groq fallback
-      response = await config.client.chat.completions.create({
-        model: config.model,
-        messages,
-        tools,
-        tool_choice: tools ? "auto" : undefined,
-      });
-    }
-
-    const duration = Date.now() - startTime;
-    const tokensUsed = response.usage?.total_tokens || "unknown";
-
-    console.log(
-      `✅ SUCCESS: ${config.model} responded in ${duration}ms (${tokensUsed} tokens)`
-    );
-    return response;
-  } catch (error: any) {
-    console.error(`❌ ERROR with ${config.model}:`, error.message);
-
-    // Fallback to Groq
-    console.log(`🔄 Falling back to Groq...`);
-    const fallback = getOptimalModel("backup");
-
+  const errors: string[] = [];
+  for (const candidate of candidates) {
+    let client: any;
     try {
-      const fallbackResponse = await fallback.client.chat.completions.create({
-        model: fallback.model,
+      client = candidate.getClient();
+    } catch (error: any) {
+      errors.push(`${candidate.name}: ${error.message}`);
+      continue; // no key configured, try the next provider
+    }
+
+    const startTime = Date.now();
+    try {
+      console.log(`🚀 Making request to ${candidate.model} (${candidate.name})...`);
+      const response = await client.chat.completions.create({
+        model: candidate.model,
         messages,
         tools,
         tool_choice: tools ? "auto" : undefined,
       });
-
-      console.log(`✅ FALLBACK SUCCESS: ${fallback.model}`);
-      return fallbackResponse;
-    } catch (fallbackError: any) {
-      console.error(`❌ FALLBACK FAILED:`, fallbackError.message);
-      throw fallbackError;
+      const tokensUsed = response.usage?.total_tokens || "unknown";
+      console.log(
+        `✅ SUCCESS: ${candidate.model} responded in ${Date.now() - startTime}ms (${tokensUsed} tokens)`
+      );
+      return response;
+    } catch (error: any) {
+      console.error(`❌ ERROR with ${candidate.model} (${candidate.name}):`, error.message);
+      errors.push(`${candidate.name}: ${error.message}`);
     }
+  }
+
+  throw new Error(`All AI providers failed. ${errors.join(" | ")}`);
+}
+
+// Small live check of the AI chain, used by the chatbot health endpoint
+export async function probeAI(): Promise<{ ok: boolean; model?: string; error?: string }> {
+  try {
+    const response: any = await callAIWithBestModel("conversation", [
+      { role: "user", content: "Reply with the single word: ok" },
+    ]);
+    return { ok: true, model: response.model };
+  } catch (error: any) {
+    return { ok: false, error: error.message };
   }
 }
 

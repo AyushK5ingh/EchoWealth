@@ -144,6 +144,11 @@ async function callAIWithBestModel(
         tools,
         tool_choice: tools ? "auto" : undefined,
       });
+      if (!response || typeof response !== "object" || !Array.isArray(response.choices)) {
+        throw new Error(
+          `Unexpected response: ${String(response).slice(0, 100).trim()}`
+        );
+      }
       const tokensUsed = response.usage?.total_tokens || "unknown";
       console.log(
         `✅ SUCCESS: ${candidate.model} responded in ${Date.now() - startTime}ms (${tokensUsed} tokens)`
@@ -177,6 +182,25 @@ export async function probeAI(
     };
   } catch (error: any) {
     return { ok: false, error: error.message };
+  }
+}
+
+// Lists Gemini model ids usable with generateContent (names only)
+export async function listGeminiModels(): Promise<string[] | string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return "GEMINI_API_KEY not set";
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+      { headers: { "x-goog-api-key": apiKey } }
+    );
+    const body: any = await res.json();
+    if (!res.ok) return `HTTP ${res.status}: ${body?.error?.message || ""}`;
+    return (body.models || [])
+      .filter((m: any) => (m.supportedGenerationMethods || []).includes("generateContent"))
+      .map((m: any) => String(m.name).replace("models/", ""));
+  } catch (error: any) {
+    return error.message;
   }
 }
 

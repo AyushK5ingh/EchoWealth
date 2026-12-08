@@ -1,6 +1,6 @@
 // ChatbotController - Single unified AI chat endpoint for expense tracking
 import { Request, Response } from "express";
-import { getAIProviderStatus, probeAI } from "../services/EnhancedAIService";
+import { getAIProviderStatus, probeAI, listGeminiModels } from "../services/EnhancedAIService";
 import {
   processChatMessage,
   processVoiceInput,
@@ -158,6 +158,7 @@ export const healthCheck = async (req: Request, res: Response) => {
     res.json({
       ai_providers: aiProviders,
       ...(aiProbe ? { ai_probe: aiProbe } : {}),
+      ...(req.query.models === "1" ? { gemini_models: await listGeminiModels() } : {}),
       success: true,
       response: "AI Finance Assistant is running perfectly! 🚀",
       status: "healthy",

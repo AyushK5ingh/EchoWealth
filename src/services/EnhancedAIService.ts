@@ -957,7 +957,12 @@ export async function saveBudgetToDatabase(
 
     const createData: CreateBudgetData = {
       categoryId,
-      name: budgetData.name,
+      // The AI often omits a name ("Set 5000 food budget"), so build one
+      name:
+        budgetData.name?.trim() ||
+        (budgetData.category
+          ? `${budgetData.category.charAt(0).toUpperCase()}${budgetData.category.slice(1)} budget`
+          : "Monthly budget"),
       amount: budgetData.amount,
       periodType: (budgetData.periodType as any) || "monthly",
       startDate: new Date(),

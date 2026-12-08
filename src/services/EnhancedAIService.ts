@@ -120,9 +120,11 @@ async function callAIWithBestModel(
     },
     {
       name: "gemini",
-      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
       getClient: getGemini,
     },
+    // Second Gemini model in case the first one is overloaded
+    { name: "gemini", model: "gemini-3.5-flash", getClient: getGemini },
   ];
 
   const errors: string[] = [];

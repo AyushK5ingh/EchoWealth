@@ -154,7 +154,7 @@ export const clearState = async (req: Request, res: Response) => {
 export const healthCheck = async (req: Request, res: Response) => {
   try {
     const aiProviders = getAIProviderStatus();
-    const aiProbe = req.query.probe === "1" ? await probeAI() : undefined;
+    const aiProbe = req.query.probe === "1" ? await probeAI(typeof req.query.task === "string" ? req.query.task : undefined) : undefined;
     res.json({
       ai_providers: aiProviders,
       ...(aiProbe ? { ai_probe: aiProbe } : {}),

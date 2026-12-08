@@ -148,6 +148,7 @@ async function callAIWithBestModel(
       console.log(
         `✅ SUCCESS: ${candidate.model} responded in ${Date.now() - startTime}ms (${tokensUsed} tokens)`
       );
+      response._provider = `${candidate.name}/${candidate.model}`;
       return response;
     } catch (error: any) {
       console.error(`❌ ERROR with ${candidate.model} (${candidate.name}):`, error.message);
@@ -159,12 +160,21 @@ async function callAIWithBestModel(
 }
 
 // Small live check of the AI chain, used by the chatbot health endpoint
-export async function probeAI(): Promise<{ ok: boolean; model?: string; error?: string }> {
+export async function probeAI(
+  task: string = "conversation"
+): Promise<{ ok: boolean; provider?: string; sample?: string; error?: string }> {
   try {
-    const response: any = await callAIWithBestModel("conversation", [
-      { role: "user", content: "Reply with the single word: ok" },
+    const response: any = await callAIWithBestModel(task, [
+      {
+        role: "user",
+        content: 'Return only this JSON object: {"type":"expense","amount":1}',
+      },
     ]);
-    return { ok: true, model: response.model };
+    return {
+      ok: true,
+      provider: response._provider,
+      sample: String(response.choices?.[0]?.message?.content || "").slice(0, 200),
+    };
   } catch (error: any) {
     return { ok: false, error: error.message };
   }
@@ -799,6 +809,13 @@ Return ONLY the JSON object.`;
       .trim();
 
     console.log(`📋 AI extracted: "${content.substring(0, 200)}..."`);
+
+    // Some models wrap the JSON in extra text; keep only the JSON object
+    const jsonStart = content.indexOf("{");
+    const jsonEnd = content.lastIndexOf("}");
+    if (jsonStart !== -1 && jsonEnd > jsonStart) {
+      content = content.slice(jsonStart, jsonEnd + 1);
+    }
 
     const result = JSON.parse(content);
 

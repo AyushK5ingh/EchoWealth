@@ -9,40 +9,64 @@ import FinancialGoalModel, {
 } from "../models/FinancialGoal";
 import pool from "../config/database";
 
-// GitHub Models setup (FREE!)
-const githubAI = new OpenAI({
-  baseURL: "https://models.github.ai/inference",
-  apiKey: process.env.GITHUB_TOKEN,
-});
+// AI clients are created lazily so a missing API key never crashes the
+// whole server at import time (this is what broke the Vercel function).
+let githubAIClient: OpenAI | null = null;
+let groqClient: Groq | null = null;
 
-// Groq as backup
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+function getGithubAI(): OpenAI {
+  const apiKey =
+    process.env.GITHUB_TOKEN || process.env.GITHUB_MODELS_API_KEY || "";
+  if (!apiKey) {
+    throw new Error(
+      "GITHUB_TOKEN (or GITHUB_MODELS_API_KEY) environment variable is not set"
+    );
+  }
+  if (!githubAIClient) {
+    githubAIClient = new OpenAI({
+      baseURL: "https://models.github.ai/inference",
+      apiKey,
+    });
+  }
+  return githubAIClient;
+}
+
+function getGroq(): Groq {
+  const apiKey = process.env.GROQ_API_KEY || "";
+  if (!apiKey) {
+    throw new Error("GROQ_API_KEY environment variable is not set");
+  }
+  if (!groqClient) {
+    groqClient = new Groq({ apiKey });
+  }
+  return groqClient;
+}
 
 // Smart model selection (from index.ts)
 function getOptimalModel(task: string) {
   const models: Record<string, { model: string; client: any; type: string }> = {
     "expense-extraction": {
       model: "openai/gpt-4o",
-      client: githubAI,
+      get client() { return getGithubAI(); },
       type: "github",
     },
     conversation: {
       model: "openai/gpt-4o-mini",
-      client: githubAI,
+      get client() { return getGithubAI(); },
       type: "github",
     },
     "spending-analysis": {
       model: "deepseek/deepseek-v3-0324",
-      client: githubAI,
+      get client() { return getGithubAI(); },
       type: "github",
     },
-    "receipt-ocr": { model: "openai/gpt-4o", client: githubAI, type: "github" },
+    "receipt-ocr": { model: "openai/gpt-4o", get client() { return getGithubAI(); }, type: "github" },
     "voice-to-text": {
       model: "openai/whisper-1",
-      client: githubAI,
+      get client() { return getGithubAI(); },
       type: "github",
     },
-    backup: { model: "llama-3.3-70b-versatile", client: groq, type: "groq" },
+    backup: { model: "llama-3.3-70b-versatile", get client() { return getGroq(); }, type: "groq" },
   };
 
   const selectedModel = models[task] || models["conversation"];

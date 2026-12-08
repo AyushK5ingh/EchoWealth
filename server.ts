@@ -162,7 +162,8 @@ app.use(
         `❌ CORS Error: Origin '${origin}' not allowed. Allowed origins:`,
         allowedOrigins
       );
-      return callback(new Error("Not allowed by CORS"));
+      // Reject without throwing so it is not turned into a 500 error
+      return callback(null, false);
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -348,21 +349,25 @@ const startServer = async (): Promise<void> => {
   }
 };
 
-// Handle unhandled promise rejections
-process.on("unhandledRejection", (reason, promise) => {
-  console.error("❌ Unhandled Rejection at:", promise, "reason:", reason);
-  process.exit(1);
-});
-
-// Handle uncaught exceptions
-process.on("uncaughtException", (error) => {
-  console.error("❌ Uncaught Exception:", error);
-  process.exit(1);
-});
-
-// Start the server
+// Start the server only when run directly (node dist/server.js).
+// On Vercel the app is imported as a serverless handler, and calling
+// process.exit() there kills the function (FUNCTION_INVOCATION_FAILED).
 if (require.main === module) {
+  process.on("unhandledRejection", (reason, promise) => {
+    console.error("❌ Unhandled Rejection at:", promise, "reason:", reason);
+    process.exit(1);
+  });
+
+  process.on("uncaughtException", (error) => {
+    console.error("❌ Uncaught Exception:", error);
+    process.exit(1);
+  });
+
   startServer();
+} else {
+  process.on("unhandledRejection", (reason) => {
+    console.error("❌ Unhandled Rejection:", reason);
+  });
 }
 
 export default app;

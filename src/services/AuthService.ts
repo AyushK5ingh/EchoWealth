@@ -3,6 +3,19 @@ import jwt from "jsonwebtoken";
 import { query } from "../config/database";
 import { User, DeviceInfo } from "../../types";
 
+// Accept both names (JWT_SECRET is used by the code, JWT_ACCESS_SECRET by .env.example)
+const getAccessSecret = (): string => {
+  const secret = process.env.JWT_SECRET || process.env.JWT_ACCESS_SECRET;
+  if (!secret) throw new Error("JWT_SECRET environment variable is not set");
+  return secret;
+};
+const getRefreshSecret = (): string => {
+  const secret = process.env.JWT_REFRESH_SECRET;
+  if (!secret)
+    throw new Error("JWT_REFRESH_SECRET environment variable is not set");
+  return secret;
+};
+
 interface TokenPayload {
   userId: string;
   email: string;
@@ -31,11 +44,11 @@ export class AuthService {
     };
 
     // Generate tokens
-    const accessToken = jwt.sign(payload, process.env.JWT_SECRET!, {
+    const accessToken = jwt.sign(payload, getAccessSecret(), {
       expiresIn: this.ACCESS_TOKEN_EXPIRES,
     });
 
-    const refreshToken = jwt.sign(payload, process.env.JWT_REFRESH_SECRET!, {
+    const refreshToken = jwt.sign(payload, getRefreshSecret(), {
       expiresIn: this.REFRESH_TOKEN_EXPIRES,
     });
 
@@ -56,7 +69,7 @@ export class AuthService {
   // Verify access token
   static verifyAccessToken(token: string): TokenPayload {
     try {
-      return jwt.verify(token, process.env.JWT_SECRET!) as TokenPayload;
+      return jwt.verify(token, getAccessSecret()) as TokenPayload;
     } catch (error) {
       throw new Error("Invalid or expired access token");
     }
@@ -65,7 +78,7 @@ export class AuthService {
   // Verify refresh token
   static verifyRefreshToken(token: string): TokenPayload {
     try {
-      return jwt.verify(token, process.env.JWT_REFRESH_SECRET!) as TokenPayload;
+      return jwt.verify(token, getRefreshSecret()) as TokenPayload;
     } catch (error) {
       throw new Error("Invalid or expired refresh token");
     }
@@ -100,7 +113,7 @@ export class AuthService {
     // Generate new access token
     const newAccessToken = jwt.sign(
       { userId: payload.userId, email: payload.email },
-      process.env.JWT_SECRET!,
+      getAccessSecret(),
       { expiresIn: this.ACCESS_TOKEN_EXPIRES }
     );
 

@@ -4,15 +4,18 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+// Serverless (Vercel) functions should keep only a few connections open
+const isServerless = !!process.env.VERCEL;
+
 // Database connection pool
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl:
-    process.env.NODE_ENV === "production"
+    process.env.NODE_ENV === "production" || process.env.DB_SSL === "true"
       ? { rejectUnauthorized: false }
       : false,
-  max: parseInt(process.env.DB_POOL_MAX || "20"), // Maximum connections in pool
-  min: parseInt(process.env.DB_POOL_MIN || "5"), // Minimum connections
+  max: parseInt(process.env.DB_POOL_MAX || (isServerless ? "3" : "20")), // Maximum connections in pool
+  min: parseInt(process.env.DB_POOL_MIN || "0"), // Minimum connections
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT || "30000"),
   connectionTimeoutMillis: parseInt(
     process.env.DB_CONNECTION_TIMEOUT || "5000"
@@ -27,12 +30,16 @@ pool.on("connect", (client: PoolClient) => {
 });
 
 pool.on("error", (err: Error) => {
+  // Don't kill the process: the pool discards the broken client and
+  // creates a new one on the next query.
   console.error("❌ Unexpected error on idle client:", err);
-  process.exit(-1);
 });
 
 // Test database connection
 export const testConnection = async (): Promise<void> => {
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL environment variable is not set");
+  }
   try {
     const client = await pool.connect();
     const result = await client.query(

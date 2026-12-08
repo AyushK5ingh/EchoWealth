@@ -18,7 +18,7 @@
     "test:coverage": "jest --coverage",
     "migrate": "node dist/scripts/migrate.js",
     "seed": "node dist/scripts/seed.js",
-    "db:setup": "npm run migrate && npm run seed",
+    "db:setup": "npm run build && npm run migrate",
     "lint": "eslint src --ext .ts",
     "lint:fix": "eslint src --ext .ts --fix"
   },

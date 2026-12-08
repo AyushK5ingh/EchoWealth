@@ -30,7 +30,7 @@
       "@/routes/*": ["src/routes/*"]
     }
   },
-  "include": ["src/**/*", "types.ts", "server.ts"],
+  "include": ["src/**/*", "scripts/**/*", "types.ts", "server.ts"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"],
   "ts-node": {
     "esm": false,
